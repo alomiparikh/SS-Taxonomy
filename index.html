@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SoulSensei Taxonomy Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root {
+    --bg: #16111f;
+    --panel: #201a30;
+    --panel-alt: #291f3f;
+    --border: #3a2f52;
+    --gold: #e8b45f;
+    --gold-soft: #f2d3a0;
+    --lilac: #b79bf0;
+    --lilac-soft: #d9c8ff;
+    --rose: #e58fa0;
+    --teal: #6ec6b8;
+    --text: #f2ecf9;
+    --text-dim: #b6a8cf;
+    --l1: #e8b45f;
+    --l2: #b79bf0;
+    --l3: #6ec6b8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(ellipse at top, #241a3a 0%, #16111f 55%, #100c19 100%);
+    color: var(--text);
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+    height: 100%;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  header {
+    padding: 18px 26px 14px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(41,31,63,0.85), rgba(32,26,48,0.4));
+    flex-shrink: 0;
+  }
+  header .title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    background: linear-gradient(90deg, var(--gold-soft), var(--lilac-soft));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  header .subtitle {
+    color: var(--text-dim);
+    font-size: 12.5px;
+  }
+
+  .controls-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+  .tabs {
+    display: inline-flex;
+    background: rgba(0,0,0,0.25);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    padding: 7px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active {
+    background: linear-gradient(135deg, var(--gold), var(--rose));
+    color: #201530;
+    font-weight: 600;
+  }
+  .tab-btn:hover:not(.active) { color: var(--text); background: rgba(255,255,255,0.05); }
+
+  .search-box {
+    position: relative;
+    flex: 1;
+    max-width: 320px;
+    min-width: 180px;
+  }
+  .search-box input {
+    width: 100%;
+    background: rgba(0,0,0,0.28);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px 8px 32px;
+    border-radius: 8px;
+    font-size: 13px;
+    outline: none;
+  }
+  .search-box input:focus { border-color: var(--lilac); }
+  .search-box::before {
+    content: "\1F50D";
+    position: absolute;
+    left: 11px; top: 50%; transform: translateY(-50%);
+    font-size: 12px; opacity: 0.6;
+  }
+  .search-box input::placeholder { color: var(--text-dim); }
+
+  .btn-group { display: flex; gap: 8px; }
+  .action-btn {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .action-btn:hover { color: var(--text); border-color: var(--lilac); background: rgba(183,155,240,0.1); }
+
+  .stats {
+    display: flex;
+    gap: 18px;
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .stats b { color: var(--text); font-weight: 600; }
+  .stat-chip { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  #tree-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #tree-container:active { cursor: grabbing; }
+  #tree-svg { width: 100%; height: 100%; display: block; }
+
+  .link {
+    fill: none;
+    stroke: #4a3d6b;
+    stroke-opacity: 0.55;
+    stroke-width: 1.6px;
+  }
+  .link.dimmed { stroke-opacity: 0.12; }
+
+  .node circle {
+    stroke-width: 2px;
+    cursor: pointer;
+    transition: r 0.15s ease, opacity 0.2s ease;
+  }
+  .node.dimmed { opacity: 0.15; }
+  .node text {
+    font-size: 12.5px;
+    fill: var(--text);
+    paint-order: stroke;
+    stroke: #16111f;
+    stroke-width: 3px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    cursor: pointer;
+    pointer-events: none;
+  }
+  .node.match circle { stroke: #ffe08a; stroke-width: 3.5px; }
+  .node.match text { fill: #ffe08a; font-weight: 700; }
+  .node text.l1-label { font-size: 14px; font-weight: 700; }
+  .node-count-badge {
+    font-size: 9.5px;
+    fill: #16111f;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .userterm-icon {
+    pointer-events: none;
+  }
+
+  #side-panel {
+    width: 300px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 20px;
+    overflow-y: auto;
+  }
+  #side-panel h2 {
+    margin: 0 0 4px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  #side-panel .panel-empty {
+    color: var(--text-dim);
+    font-size: 13px;
+    line-height: 1.6;
+    margin-top: 10px;
+  }
+  .breadcrumb {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0 18px;
+  }
+  .crumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.03);
+    border-left: 3px solid var(--border);
+  }
+  .crumb .dot { flex-shrink: 0; }
+  .crumb.current { background: rgba(232,180,95,0.1); font-weight: 600; }
+  .detail-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-top: 10px;
+  }
+  .detail-card .label {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin-bottom: 5px;
+  }
+  .detail-card .value {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--gold-soft);
+  }
+  .child-list {
+    margin-top: 16px;
+  }
+  .child-list h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    margin: 0 0 8px;
+  }
+  .child-chip {
+    display: inline-block;
+    background: rgba(110,198,184,0.12);
+    color: var(--teal);
+    border: 1px solid rgba(110,198,184,0.3);
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    margin: 0 6px 6px 0;
+  }
+  .legend-box {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 20px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+    background: rgba(0,0,0,0.15);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  .hint {
+    font-size: 11px;
+    color: var(--text-dim);
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title-row">
+      <h1>SoulSensei Taxonomy Explorer</h1>
+      <span class="subtitle">Category Tree &middot; Technique Tree &middot; Cat L2 User Terms</span>
+    </div>
+    <div class="controls-row">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="category">Category Tree</button>
+        <button class="tab-btn" data-tab="technique">Technique Tree</button>
+      </div>
+      <div class="search-box">
+        <input type="text" id="search-input" placeholder="Search a node (e.g. Burnout, Kirtan)...">
+      </div>
+      <div class="btn-group">
+        <button class="action-btn" id="expand-all">Expand all</button>
+        <button class="action-btn" id="collapse-all">Collapse all</button>
+        <button class="action-btn" id="reset-view">Reset view</button>
+      </div>
+      <div class="stats" id="stats-bar"></div>
+    </div>
+  </header>
+  <main>
+    <div id="tree-container">
+      <svg id="tree-svg"></svg>
+    </div>
+    <div id="side-panel">
+      <h2>Node details</h2>
+      <div id="panel-content">
+        <div class="panel-empty">Click any node in the tree to see its full path, level, and related info (like its user-facing term).<br><br><span class="hint">Scroll to zoom, drag to pan. Click a node to expand/collapse its children.</span></div>
+      </div>
+    </div>
+  </main>
+  <div class="legend-box" id="legend-bar"></div>
+</div>
+
+<script>
+const CAT_DATA = {"name": "SoulSensei Categories", "type": "root", "children": [{"name": "Career", "type": "L1", "children": [{"name": "Career Stress", "type": "L2", "children": [{"name": "Toxic Workplace", "type": "L3"}, {"name": "Burnout", "type": "L3"}, {"name": "Work-Life Balance", "type": "L3"}, {"name": "Uncertainty", "type": "L3"}], "userTerm": "Beat Career Stress"}, {"name": "Confidence", "type": "L2", "children": [{"name": "Imposter Syndrome", "type": "L3"}, {"name": "Visibility & Recognition", "type": "L3"}, {"name": "Self-Expression", "type": "L3"}], "userTerm": "Build Confidence"}, {"name": "Purpose & Direction", "type": "L2", "children": [{"name": "Career Direction", "type": "L3"}, {"name": "Life Purpose", "type": "L3"}, {"name": "Feeling Stuck", "type": "L3"}], "userTerm": "Find Direction"}, {"name": "Career Transition", "type": "L2", "children": [{"name": "Leaving a Career", "type": "L3"}, {"name": "Starting Over", "type": "L3"}, {"name": "Gap Year", "type": "L3"}], "userTerm": "Navigate Change"}]}, {"name": "Health", "type": "L1", "children": [{"name": "Beauty & Vitality", "type": "L2", "children": [{"name": "Aging Skin", "type": "L3"}, {"name": "Longevity", "type": "L3"}], "userTerm": "Boost Vitality"}, {"name": "Body Image", "type": "L2", "children": [{"name": "Self-Acceptance", "type": "L3"}], "userTerm": "Love Your Body"}, {"name": "Food & Nutrition", "type": "L2", "children": [{"name": "Weight Management", "type": "L3"}, {"name": "Eating Disorders", "type": "L3"}, {"name": "Mindful Eating", "type": "L3"}, {"name": "Fasting", "type": "L3"}], "userTerm": "Eat Mindfully"}, {"name": "Hormonal Health", "type": "L2", "children": [{"name": "Menopause", "type": "L3"}, {"name": "Menstrual Cycle", "type": "L3"}, {"name": "Fertility", "type": "L3"}], "userTerm": "Balance Hormones"}, {"name": "Pain & Illness", "type": "L2", "children": [{"name": "Gut & Digestion", "type": "L3"}, {"name": "Fatigue & Exhaustion", "type": "L3"}, {"name": "Thyroid & Metabolism", "type": "L3"}, {"name": "Chronic Illness", "type": "L3"}], "userTerm": "Ease Pain"}, {"name": "Pregnancy & Postpartum", "type": "L2", "children": [{"name": "Birth Preparation", "type": "L3"}, {"name": "Postpartum Healing", "type": "L3"}, {"name": "Miscarriage", "type": "L3"}], "userTerm": "Support Motherhood"}, {"name": "Sleep & Rest", "type": "L2", "children": [{"name": "Insomnia", "type": "L3"}, {"name": "Nightmares", "type": "L3"}, {"name": "Oversleeping", "type": "L3"}], "userTerm": "Sleep Better"}]}, {"name": "Mind & Emotions", "type": "L1", "children": [{"name": "Anxiety & Stress", "type": "L2", "children": [{"name": "Overthinking", "type": "L3"}, {"name": "Fear of Future", "type": "L3"}, {"name": "Panic Attack", "type": "L3"}, {"name": "Chronic Stress", "type": "L3"}], "userTerm": "Calm Anxiety"}, {"name": "Clarity & Focus", "type": "L2", "children": [{"name": "Mental Fog", "type": "L3"}, {"name": "Indecisiveness", "type": "L3"}, {"name": "Lack of Direction", "type": "L3"}, {"name": "Self-Doubt", "type": "L3"}], "userTerm": "Gain Clarity"}, {"name": "Difficult Emotions", "type": "L2", "children": [{"name": "Anger", "type": "L3"}, {"name": "Jealousy", "type": "L3"}, {"name": "Guilt", "type": "L3"}, {"name": "Resentment", "type": "L3"}, {"name": "Fear & Paranoia", "type": "L3"}], "userTerm": "Process Emotions"}, {"name": "Grief & Loss", "type": "L2", "children": [{"name": "Loss of Person", "type": "L3"}, {"name": "Loss of Identity", "type": "L3"}], "userTerm": "Heal from Loss"}, {"name": "Mindset & Conditioning", "type": "L2", "children": [{"name": "Negative Self-Talk", "type": "L3"}, {"name": "Limiting Beliefs", "type": "L3"}, {"name": "Perfectionism", "type": "L3"}], "userTerm": "Shift Your Mindset"}, {"name": "Sadness & Low Mood", "type": "L2", "children": [{"name": "Depression", "type": "L3"}, {"name": "Hopelessness", "type": "L3"}, {"name": "Loss of Joy", "type": "L3"}], "userTerm": "Lift Your Mood"}, {"name": "Trauma", "type": "L2", "children": [{"name": "Childhood Trauma", "type": "L3"}, {"name": "PTSD", "type": "L3"}, {"name": "Shock", "type": "L3"}], "userTerm": "Heal Trauma"}]}, {"name": "Relationships", "type": "L1", "children": [{"name": "Connection & Belonging", "type": "L2", "children": [{"name": "Loneliness", "type": "L3"}, {"name": "Social Anxiety", "type": "L3"}], "userTerm": "Feel Connected"}, {"name": "Dating & Love", "type": "L2", "children": [{"name": "Attracting Love", "type": "L3"}, {"name": "Healthy Dating", "type": "L3"}, {"name": "Heartbreak", "type": "L3"}, {"name": "Rejection", "type": "L3"}], "userTerm": "Find Love"}, {"name": "Family", "type": "L2", "children": [{"name": "Parents", "type": "L3"}, {"name": "Sibling", "type": "L3"}, {"name": "In-Laws", "type": "L3"}, {"name": "Generational Trauma", "type": "L3"}, {"name": "Conflict & Expectations", "type": "L3"}], "userTerm": "Strengthen Family"}, {"name": "Marriage", "type": "L2", "children": [{"name": "Communication", "type": "L3"}, {"name": "Conflict", "type": "L3"}, {"name": "Divorce & Separation", "type": "L3"}], "userTerm": "Strengthen Marriage"}, {"name": "Parenting", "type": "L2", "children": [{"name": "Co-Parenting", "type": "L3"}, {"name": "Parenting Styles", "type": "L3"}, {"name": "Conscious Parenting", "type": "L3"}], "userTerm": "Parent with Ease"}, {"name": "Self-Relationship", "type": "L2", "children": [{"name": "Self-Love", "type": "L3"}, {"name": "Self-Worth", "type": "L3"}], "userTerm": "Love Yourself"}, {"name": "Sexuality & Intimacy", "type": "L2", "children": [{"name": "Intimacy Blocks", "type": "L3"}, {"name": "Shame", "type": "L3"}], "userTerm": "Deepen Intimacy"}, {"name": "Toxic Dynamics", "type": "L2", "children": [{"name": "Setting Boundaries", "type": "L3"}, {"name": "People Pleasing", "type": "L3"}, {"name": "Betrayal & Trust", "type": "L3"}], "userTerm": "Set Boundaries"}]}, {"name": "Soul & Purpose", "type": "L1", "children": [{"name": "Death & Transition", "type": "L2", "children": [{"name": "Fear of Death", "type": "L3"}, {"name": "Afterlife Understanding", "type": "L3"}], "userTerm": "Navigate Loss"}, {"name": "Divine Connection", "type": "L2", "children": [{"name": "Connection to God", "type": "L3"}, {"name": "Universe", "type": "L3"}, {"name": "Devotion & Bhakti", "type": "L3"}], "userTerm": "Deepen Faith"}, {"name": "Energetic Protection", "type": "L2", "children": [{"name": "Nazar", "type": "L3"}, {"name": "Psychic Protection", "type": "L3"}], "userTerm": "Protect Your Energy"}, {"name": "Intuition", "type": "L2", "children": [{"name": "Developing Intuition", "type": "L3"}, {"name": "Psychic Gifts", "type": "L3"}], "userTerm": "Deepen Intuition"}, {"name": "Karma & Rebirth", "type": "L2", "children": [{"name": "Soul Lessons", "type": "L3"}, {"name": "Karmic Patterns", "type": "L3"}, {"name": "Past Life Exploration", "type": "L3"}], "userTerm": "Understand Karma"}, {"name": "Presence & Awareness", "type": "L2", "children": [{"name": "Living in the Present", "type": "L3"}, {"name": "Acceptance", "type": "L3"}, {"name": "Non-Attachment", "type": "L3"}, {"name": "Ego & Self-Awareness", "type": "L3"}], "userTerm": "Be More Present"}, {"name": "Purpose & Calling", "type": "L2", "children": [{"name": "Dharma", "type": "L3"}, {"name": "Soul Contracts", "type": "L3"}, {"name": "Spiritual Awakening", "type": "L3"}], "userTerm": "Find Your Calling"}]}, {"name": "Wealth", "type": "L1", "children": [{"name": "Attract Abundance", "type": "L2", "children": [{"name": "Prosperity Rituals", "type": "L3"}, {"name": "Financial Goals", "type": "L3"}], "userTerm": "Attract Abundance"}, {"name": "Financial Pressure", "type": "L2", "children": [{"name": "Debt Anxiety", "type": "L3"}, {"name": "Loss of Income", "type": "L3"}, {"name": "Financial Insecurity", "type": "L3"}], "userTerm": "Ease Money Stress"}, {"name": "Money Mindset", "type": "L2", "children": [{"name": "Scarcity Mindset", "type": "L3"}, {"name": "Abundance Blocks", "type": "L3"}, {"name": "Difficulty Receiving", "type": "L3"}], "userTerm": "Rethink Money"}]}]};
+const TECH_DATA = {"name": "SoulSensei Techniques", "type": "root", "children": [{"name": "Bhakti Practices", "type": "L1", "children": [{"name": "Bhajan", "type": "L2"}, {"name": "Bhakti Yoga", "type": "L2"}, {"name": "Chanting", "type": "L2"}, {"name": "Kirtan", "type": "L2"}, {"name": "Mantra & Jaap", "type": "L2"}, {"name": "Puja & Prayer", "type": "L2"}]}, {"name": "Body Practices", "type": "L1", "children": [{"name": "Face Reflexology", "type": "L2"}, {"name": "Face Yoga", "type": "L2"}, {"name": "Lymphatic Drainage", "type": "L2"}]}, {"name": "Mindset & Reflection", "type": "L1", "children": [{"name": "Affirmations", "type": "L2"}, {"name": "Belief Reprogramming", "type": "L2"}, {"name": "Journaling", "type": "L2"}, {"name": "Life Coaching", "type": "L2"}, {"name": "Manifestation", "type": "L2"}, {"name": "NLP Coaching", "type": "L2"}, {"name": "Switch Words", "type": "L2"}]}, {"name": "Deep Inner Healing", "type": "L1", "children": [{"name": "Hypnotherapy", "type": "L2"}, {"name": "Inner Child Healing", "type": "L2"}, {"name": "Past Life Regression", "type": "L2"}, {"name": "Shadow Work", "type": "L2"}]}, {"name": "Energy Healing", "type": "L1", "children": [{"name": "Ancestral Healing", "type": "L2"}, {"name": "Aura Work", "type": "L2"}, {"name": "Chakra Activation", "type": "L2"}, {"name": "Chakra Healing", "type": "L2"}, {"name": "Cord Cutting", "type": "L2"}, {"name": "Crystal Work", "type": "L2"}, {"name": "EFT Tapping", "type": "L2"}, {"name": "Field Clearing", "type": "L2"}, {"name": "Karmic Healing", "type": "L2"}, {"name": "Pranic Healing", "type": "L2"}, {"name": "Reiki Healing", "type": "L2"}, {"name": "Shamanic Healing", "type": "L2"}, {"name": "Theta Healing", "type": "L2"}, {"name": "Womb Healing", "type": "L2"}]}, {"name": "Mindfulness", "type": "L1", "children": [{"name": "Guided Meditation", "type": "L2"}, {"name": "Visualisation", "type": "L2"}, {"name": "Ho'oponopono", "type": "L2"}, {"name": "Trataka Meditation", "type": "L2"}, {"name": "Yoga Nidra", "type": "L2"}]}, {"name": "Readings & Guidance", "type": "L1", "children": [{"name": "Akashic Records", "type": "L2"}, {"name": "Angel Card Reading", "type": "L2"}, {"name": "Astrology", "type": "L2"}, {"name": "Birth Chart Reading", "type": "L2"}, {"name": "Karmic Analysis", "type": "L2"}, {"name": "Lenormand", "type": "L2"}, {"name": "Numerology", "type": "L2"}, {"name": "Oracle Cards", "type": "L2"}, {"name": "Rune Reading", "type": "L2"}, {"name": "Soul Plan", "type": "L2"}, {"name": "Tarot Reading", "type": "L2"}, {"name": "Vastu", "type": "L2"}]}, {"name": "Remedies", "type": "L1", "children": [{"name": "Bach Flower Remedy", "type": "L2"}, {"name": "Vedic Remedies", "type": "L2"}]}, {"name": "Rituals & Ceremonies", "type": "L1", "children": [{"name": "Full Moon Rituals", "type": "L2"}, {"name": "New Moon Rituals", "type": "L2"}]}, {"name": "Somatic Therapies", "type": "L1", "children": [{"name": "Art Therapy", "type": "L2"}, {"name": "Movement Therapy", "type": "L2"}, {"name": "Sound Healing", "type": "L2"}]}, {"name": "Channeling", "type": "L1", "children": [{"name": "Angel Guidance", "type": "L2"}, {"name": "Animal Telepathy", "type": "L2"}, {"name": "Automatic Writing", "type": "L2"}, {"name": "Clairvoyance", "type": "L2"}, {"name": "Mediumship", "type": "L2"}, {"name": "Spirit Guides", "type": "L2"}, {"name": "Psychic Reading", "type": "L2"}, {"name": "Family Constellation Therapy", "type": "L2"}]}, {"name": "Teachings & Scriptures", "type": "L1", "children": [{"name": "Bhagavad Gita", "type": "L2"}, {"name": "Buddhist Teachings", "type": "L2"}, {"name": "Hindu Scriptures", "type": "L2"}, {"name": "Vedanta Philosophy", "type": "L2"}]}, {"name": "Yoga & Breathwork", "type": "L1", "children": [{"name": "Breathwork", "type": "L2"}, {"name": "Hatha Yoga", "type": "L2"}, {"name": "Kundalini Yoga", "type": "L2"}, {"name": "Mudras", "type": "L2"}, {"name": "Pranayam", "type": "L2"}, {"name": "Tai Chi", "type": "L2"}, {"name": "Yin Yoga", "type": "L2"}]}]};
+
+const state = {
+  currentTree: 'category',
+  root: null,
+  svg: null,
+  g: null,
+  zoomBehavior: null,
+  searchTerm: ''
+};
+
+function countDescendants(node) {
+  let l1=0, l2=0, l3=0;
+  function walk(n, depth) {
+    if (n.type === 'L1') l1++;
+    else if (n.type === 'L2') l2++;
+    else if (n.type === 'L3') l3++;
+    (n.children||[]).forEach(c => walk(c, depth+1));
+  }
+  (node.children||[]).forEach(c => walk(c, 1));
+  return {l1, l2, l3};
+}
+
+function renderStats(data, treeType) {
+  const counts = countDescendants(data);
+  const bar = document.getElementById('stats-bar');
+  if (treeType === 'category') {
+    bar.innerHTML = `
+      <span class="stat-chip"><span class="dot" style="background:var(--l1)"></span><b>${counts.l1}</b>&nbsp;L1</span>
+      <span class="stat-chip"><span class="dot" style="background:var(--l2)"></span><b>${counts.l2}</b>&nbsp;L2</span>
+      <span class="stat-chip"><span class="dot" style="background:var(--l3)"></span><b>${counts.l3}</b>&nbsp;L3</span>
+    `;
+  } else {
+    bar.innerHTML = `
+      <span class="stat-chip"><span class="dot" style="background:var(--l1)"></span><b>${counts.l1}</b>&nbsp;L1</span>
+      <span class="stat-chip"><span class="dot" style="background:var(--l2)"></span><b>${counts.l2}</b>&nbsp;L2</span>
+    `;
+  }
+}
+
+function renderLegend(treeType) {
+  const bar = document.getElementById('legend-bar');
+  let html = `
+    <div class="legend-item"><span class="dot" style="background:var(--l1)"></span> L1 &mdash; Top-level ${treeType === 'category' ? 'life area' : 'modality group'}</div>
+    <div class="legend-item"><span class="dot" style="background:var(--l2)"></span> L2 &mdash; ${treeType === 'category' ? 'Sub-theme (has a user-facing term)' : 'Specific technique'}</div>
+  `;
+  if (treeType === 'category') {
+    html += `<div class="legend-item"><span class="dot" style="background:var(--l3)"></span> L3 &mdash; Granular need / pain-point</div>`;
+    html += `<div class="legend-item">&#10022; = mapped user term available on hover</div>`;
+  }
+  html += `<div class="legend-item hint">Click a node to expand/collapse &middot; Click for details panel &middot; Scroll to zoom</div>`;
+  bar.innerHTML = html;
+}
+
+function collapse(d) {
+  if (d.children) {
+    d._children = d.children;
+    d._children.forEach(collapse);
+    d.children = null;
+  }
+}
+
+function expandAll(d) {
+  if (d._children) {
+    d.children = d._children;
+    d._children = null;
+  }
+  if (d.children) d.children.forEach(expandAll);
+}
+
+function collapseToLevel(d, level) {
+  // level 0 = root visible, collapse everything below L1
+  if (d.depth >= level) {
+    if (d.children) {
+      d._children = d.children;
+      d._children.forEach(n => collapseToLevel(n, level));
+      d.children = null;
+    }
+  } else {
+    if (d._children) {
+      d.children = d._children;
+      d._children = null;
+    }
+    if (d.children) d.children.forEach(n => collapseToLevel(n, level));
+  }
+}
+
+const colorByType = { L1: 'var(--l1)', L2: 'var(--l2)', L3: 'var(--l3)' };
+const colorByTypeHex = { L1: '#e8b45f', L2: '#b79bf0', L3: '#6ec6b8' };
+
+let i = 0;
+
+function initTree(treeType) {
+  state.currentTree = treeType;
+  const data = treeType === 'category' ? CAT_DATA : TECH_DATA;
+  renderStats(data, treeType);
+  renderLegend(treeType);
+
+  const container = document.getElementById('tree-container');
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+
+  d3.select('#tree-svg').selectAll('*').remove();
+
+  const svg = d3.select('#tree-svg')
+    .attr('viewBox', [0, 0, width, height]);
+
+  const g = svg.append('g');
+
+  const zoomBehavior = d3.zoom()
+    .scaleExtent([0.25, 3])
+    .on('zoom', (event) => {
+      g.attr('transform', event.transform);
+    });
+  svg.call(zoomBehavior);
+
+  state.svg = svg;
+  state.g = g;
+  state.zoomBehavior = zoomBehavior;
+  state.width = width;
+  state.height = height;
+
+  i = 0;
+  const root = d3.hierarchy(data);
+  root.x0 = height / 2;
+  root.y0 = 0;
+
+  // Start with L1 expanded, L2/L3 collapsed
+  root.children && root.children.forEach(child => {
+    collapse(child);
+  });
+
+  state.root = root;
+
+  // initial centered transform
+  const initialTransform = d3.zoomIdentity.translate(60, height / 2).scale(0.9);
+  svg.call(zoomBehavior.transform, initialTransform);
+
+  update(root);
+}
+
+const nodeWidth = 230;
+
+function update(source) {
+  const treeLayout = d3.tree().nodeSize([32, nodeWidth]);
+  const root = state.root;
+  const treeData = treeLayout(root);
+
+  const nodes = treeData.descendants();
+  const links = treeData.links();
+
+  nodes.forEach(d => { d.y = d.depth * nodeWidth; });
+
+  const g = state.g;
+
+  // Links
+  const link = g.selectAll('path.link')
+    .data(links, d => d.target.id || (d.target.id = ++i));
+
+  const linkEnter = link.enter().insert('path', 'g')
+    .attr('class', 'link')
+    .attr('d', d => {
+      const o = {x: source.x0 !== undefined ? source.x0 : source.x, y: source.y0 !== undefined ? source.y0 : source.y};
+      return diagonal(o, o);
+    });
+
+  linkEnter.merge(link)
+    .transition().duration(350)
+    .attr('d', d => diagonal(d.source, d.target));
+
+  link.exit()
+    .transition().duration(250)
+    .attr('d', d => {
+      const o = {x: source.x, y: source.y};
+      return diagonal(o, o);
+    })
+    .remove();
+
+  function diagonal(s, t) {
+    return `M ${s.y} ${s.x}
+            C ${(s.y + t.y) / 2} ${s.x},
+              ${(s.y + t.y) / 2} ${t.x},
+              ${t.y} ${t.x}`;
+  }
+
+  // Nodes
+  const node = g.selectAll('g.node')
+    .data(nodes, d => d.id || (d.id = ++i));
+
+  const nodeEnter = node.enter().append('g')
+    .attr('class', 'node')
+    .attr('transform', d => `translate(${source.y0 !== undefined ? source.y0 : source.y},${source.x0 !== undefined ? source.x0 : source.x})`)
+    .on('click', (event, d) => {
+      if (d.children || d._children) {
+        toggleNode(d);
+      }
+      showDetails(d);
+    })
+    .on('mouseenter', (event, d) => { d3.select(event.currentTarget).select('circle').transition().duration(100).attr('r', r => nodeRadius(d) + 2); })
+    .on('mouseleave', (event, d) => { d3.select(event.currentTarget).select('circle').transition().duration(100).attr('r', nodeRadius(d)); });
+
+  nodeEnter.append('circle')
+    .attr('r', 1e-6)
+    .attr('fill', d => d.data.type === 'root' ? '#e58fa0' : colorByTypeHex[d.data.type])
+    .attr('stroke', '#16111f');
+
+  nodeEnter.append('title')
+    .text(d => tooltipText(d));
+
+  nodeEnter.append('text')
+    .attr('class', d => d.data.type === 'L1' ? 'l1-label' : '')
+    .attr('dy', '0.32em')
+    .attr('x', d => (d.children || d._children) ? -14 : 14)
+    .attr('text-anchor', d => (d.children || d._children) ? 'end' : 'start')
+    .text(d => truncateLabel(d.data.name));
+
+  nodeEnter.filter(d => d.data.userTerm)
+    .append('text')
+    .attr('class', 'userterm-icon')
+    .attr('dy', '0.32em')
+    .attr('x', d => (d.children || d._children) ? -14 - (truncateLabel(d.data.name).length * 6.6) - 14 : 14 + (truncateLabel(d.data.name).length * 6.6) + 2)
+    .attr('text-anchor', d => (d.children || d._children) ? 'end' : 'start')
+    .attr('fill', '#ffe08a')
+    .style('font-size', '11px')
+    .text('✦');
+
+  const nodeUpdate = nodeEnter.merge(node);
+
+  nodeUpdate.transition().duration(350)
+    .attr('transform', d => `translate(${d.y},${d.x})`);
+
+  nodeUpdate.select('circle')
+    .transition().duration(350)
+    .attr('r', d => nodeRadius(d))
+    .attr('fill', d => d.data.type === 'root' ? '#e58fa0' : colorByTypeHex[d.data.type])
+    .attr('stroke-dasharray', d => (d._children) ? '0' : (d.children ? '0' : '0'))
+    .style('opacity', d => d._children ? 0.85 : 1);
+
+  // ring indicator for collapsed nodes with hidden children
+  nodeUpdate.select('circle')
+    .attr('stroke', d => d._children ? '#ffe08a' : '#16111f')
+    .attr('stroke-width', d => d._children ? 3 : 2);
+
+  const nodeExit = node.exit()
+    .transition().duration(250)
+    .attr('transform', d => `translate(${source.y},${source.x})`)
+    .remove();
+
+  nodeExit.select('circle').attr('r', 1e-6);
+  nodeExit.select('text').style('fill-opacity', 1e-6);
+
+  nodes.forEach(d => {
+    d.x0 = d.x;
+    d.y0 = d.y;
+  });
+
+  applySearchHighlight();
+}
+
+function nodeRadius(d) {
+  if (d.data.type === 'root') return 9;
+  if (d.data.type === 'L1') return 8;
+  if (d.data.type === 'L2') return 6.5;
+  return 5;
+}
+
+function truncateLabel(name) {
+  return name.length > 28 ? name.slice(0, 26) + '…' : name;
+}
+
+function tooltipText(d) {
+  const path = d.ancestors().reverse().map(n => n.data.name).filter(n => n !== 'SoulSensei Categories' && n !== 'SoulSensei Techniques').join(' → ');
+  let txt = path;
+  if (d.data.userTerm) txt += `\nUser term: "${d.data.userTerm}"`;
+  return txt;
+}
+
+function toggleNode(d) {
+  if (d.children) {
+    d._children = d.children;
+    d.children = null;
+  } else {
+    d.children = d._children;
+    d._children = null;
+  }
+  update(d);
+}
+
+function showDetails(d) {
+  const panel = document.getElementById('panel-content');
+  const ancestors = d.ancestors().reverse().filter(n => n.depth > 0);
+  const typeLabels = { L1: 'Level 1', L2: 'Level 2', L3: 'Level 3' };
+
+  let breadcrumbHtml = ancestors.map((n, idx) => {
+    const isCurrent = idx === ancestors.length - 1;
+    return `<div class="crumb ${isCurrent ? 'current' : ''}">
+      <span class="dot" style="background:${colorByTypeHex[n.data.type]}"></span>
+      <span>${n.data.name}</span>
+    </div>`;
+  }).join('');
+
+  let html = `<div class="breadcrumb">${breadcrumbHtml}</div>`;
+
+  html += `<div class="detail-card">
+    <div class="label">${typeLabels[d.data.type] || 'Root'}</div>
+    <div class="value">${d.data.name}</div>
+  </div>`;
+
+  if (d.data.userTerm) {
+    html += `<div class="detail-card">
+      <div class="label">User-facing term</div>
+      <div class="value">${d.data.userTerm}</div>
+    </div>`;
+  }
+
+  const childCount = (d.children ? d.children.length : 0) + (d._children ? d._children.length : 0);
+  if (childCount > 0) {
+    const kids = (d.children || d._children).map(c => c.data.name);
+    html += `<div class="child-list"><h3>${childCount} child node${childCount !== 1 ? 's' : ''}</h3>`;
+    html += kids.map(k => `<span class="child-chip">${k}</span>`).join('');
+    html += `</div>`;
+  } else {
+    html += `<div class="child-list"><h3>Leaf node</h3><span class="hint">This is an end-point of the taxonomy.</span></div>`;
+  }
+
+  panel.innerHTML = html;
+}
+
+function applySearchHighlight() {
+  const term = state.searchTerm.trim().toLowerCase();
+  const g = state.g;
+  if (!term) {
+    g.selectAll('g.node').classed('dimmed', false).classed('match', false);
+    g.selectAll('path.link').classed('dimmed', false);
+    return;
+  }
+  g.selectAll('g.node').each(function(d) {
+    const isMatch = d.data.name.toLowerCase().includes(term) || (d.data.userTerm && d.data.userTerm.toLowerCase().includes(term));
+    d3.select(this).classed('match', isMatch).classed('dimmed', !isMatch && d.data.type !== 'root');
+  });
+  g.selectAll('path.link').classed('dimmed', true);
+}
+
+function expandToMatches(term) {
+  const root = state.root;
+  let found = [];
+  function walk(d) {
+    const kids = d.children || d._children;
+    const isMatch = d.data.name.toLowerCase().includes(term) || (d.data.userTerm && d.data.userTerm.toLowerCase().includes(term));
+    if (isMatch) found.push(d);
+    if (kids) {
+      if (d._children) { d.children = d._children; d._children = null; }
+      kids.forEach(walk);
+    }
+  }
+  walk(root);
+  update(root);
+  return found;
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('search-input').value = '';
+    state.searchTerm = '';
+    initTree(btn.dataset.tab);
+  });
+});
+
+document.getElementById('search-input').addEventListener('input', (e) => {
+  state.searchTerm = e.target.value;
+  if (state.searchTerm.trim().length >= 2) {
+    expandToMatches(state.searchTerm.trim().toLowerCase());
+  } else {
+    applySearchHighlight();
+  }
+});
+
+document.getElementById('expand-all').addEventListener('click', () => {
+  expandAll(state.root);
+  update(state.root);
+});
+
+document.getElementById('collapse-all').addEventListener('click', () => {
+  state.root.children && state.root.children.forEach(collapse);
+  update(state.root);
+});
+
+document.getElementById('reset-view').addEventListener('click', () => {
+  const initialTransform = d3.zoomIdentity.translate(60, state.height / 2).scale(0.9);
+  state.svg.transition().duration(400).call(state.zoomBehavior.transform, initialTransform);
+});
+
+window.addEventListener('resize', () => {
+  initTree(state.currentTree);
+});
+
+initTree('category');
+</script>
+</body>
+</html>
